@@ -23,6 +23,10 @@
 
 QueryTalk turns natural-language questions into validated `SELECT` queries, explains the reasoning before running anything, lets you edit the SQL inside a CodeMirror editor, and renders results as sortable tables and Recharts visualizations.
 
+<div align="center">
+  <img src="docs/assets/querytalk-preview.png" alt="QueryTalk Preview" width="800" />
+</div>
+
 - **Local by Default:** Runs against **Ollama** (`qwen2.5:7b`) so schemas and queries stay on your machine; OpenAI, Anthropic, and Gemini are optional.
 - **Multi-Database:** Connects to SQLite (with a one-click built-in demo DB), PostgreSQL, and MySQL.
 - **Inspect Before Running:** Review and modify generated SQL in `@uiw/react-codemirror` before execution.
