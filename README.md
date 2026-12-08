@@ -1,168 +1,190 @@
-# 🗣️ QueryTalk
+# QueryTalk
 
-**Ask your database anything in plain English.** QueryTalk is a local-first, privacy-friendly SQL agent that generates, explains, and executes SQL queries from natural language — powered by a local LLM via Ollama, with optional cloud API support.
+**Ask your database anything in plain English.** QueryTalk is a local-first, read-only SQL agent that generates, explains, and executes SQL queries from natural language using a local LLM via Ollama, with optional cloud provider support.
 
-> **No data leaves your machine** when using the default Ollama mode.
-
----
-
-## ✨ Features
-
-- 💬 **Natural Language → SQL**: Type questions like *"show me top 5 customers by revenue"* and get working SQL
-- 🧠 **Explains Before Executing**: See the AI's reasoning before any query runs
-- ✏️ **Editable SQL**: Review and modify generated SQL before execution
-- 📊 **Table + Chart Results**: Sortable data tables with auto-generated bar/line charts
-- 🔒 **Read-Only Safety**: Only SELECT queries allowed — INSERT/UPDATE/DELETE/DROP are blocked at multiple layers
-- 🏠 **Local-First**: Default mode uses Ollama (local LLM) — no API keys, no cloud, no data leaving your machine
-- ☁️ **Cloud Optional**: Plug in your own OpenAI, Anthropic, or Gemini API key if preferred
-- 📁 **Multi-Database**: SQLite (file upload), PostgreSQL, and MySQL support
-- 🎮 **One-Click Demo**: Built-in sample database to try immediately — zero setup
+FastAPI &middot; React 19 &middot; `sqlglot` &middot; Ollama &middot; Docker
 
 ---
 
-## 🚀 Quick Start
+## Overview
 
-### Option A: Run Locally with Ollama (Free, Private)
+QueryTalk translates natural-language questions into validated `SELECT` queries, explains the reasoning before execution, lets you edit the generated SQL in a CodeMirror editor, and renders results as sortable tables and Recharts visualizations.
+
+When using the default **Ollama** mode, queries and schema metadata stay on your machine.
+
+---
+
+## Key Features
+
+- **Natural Language to SQL**: Converts plain-English questions into SQL with schema-aware prompt context (`schema_mapper.py`).
+- **Explain Before Executing**: Displays the model's reasoning alongside the generated query before execution.
+- **Editable SQL**: Review and modify generated SQL directly in `@uiw/react-codemirror` before running.
+- **Table & Chart Results**: Interactive data tables paired with auto-generated bar/line charts (`recharts`).
+- **Read-Only Safety**: Enforces `SELECT`-only execution across multiple validation layers (`sqlglot` AST parsing, keyword checks, stacked-statement blocking, row limits, and timeouts).
+- **Multi-Database Support**: Supports SQLite (including a one-click built-in demo database), PostgreSQL, and MySQL.
+- **Local-First with Optional Cloud Providers**: Defaults to local **Ollama**; optionally supports OpenAI, Anthropic, or Gemini via `.env` or the in-app settings modal.
+
+---
+
+## Safety Architecture (Defense in Depth)
+
+| Layer | Protection |
+| :--- | :--- |
+| **User Intent Pre-Check** | Detects write intent in natural language before calling the LLM |
+| **LLM System Prompt** | Restricts generation to `SELECT` statements |
+| **`sqlglot` AST Parsing** | Parses SQL into an AST and rejects non-`SELECT` statement types |
+| **Keyword Blacklist** | Secondary regex scan for `INSERT`, `UPDATE`, `DELETE`, `DROP`, `ALTER`, `TRUNCATE` |
+| **Stacked Statement Detection** | Rejects multi-statement (`;`) injection patterns |
+| **Comment Stripping** | Strips SQL comments to prevent obfuscation |
+| **`INTO OUTFILE` Check** | Blocks file-writing `SELECT` variants |
+| **Row Limit & Timeout** | Caps results at `1000` rows with a `10s` execution timeout (configurable) |
+| **Read-Only Connection** | Opens SQLite connections with `?mode=ro` where supported |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Frontend["Frontend (React 19 + Vite)"]
+        UI["ChatPanel & QueryThread"]
+        Editor["SQLEditor (CodeMirror)"]
+        Results["ResultsTable & ResultsChart"]
+    end
+
+    subgraph Backend["Backend (FastAPI)"]
+        Routers["Routers (query, database, settings, health)"]
+        Engine["query_engine"]
+        Mapper["schema_mapper"]
+        Validator["sql_validator (sqlglot)"]
+        DBM["db_manager"]
+    end
+
+    LLM["Ollama / OpenAI / Anthropic / Gemini"]
+    DB["SQLite / PostgreSQL / MySQL"]
+
+    UI -->|"Question"| Routers
+    Editor -->|"Edited SQL"| Routers
+    Routers --> Engine
+    Engine --> Mapper
+    Engine -->|"Prompt + Schema"| LLM
+    Engine --> Validator
+    Validator -->|"Validated SELECT"| DBM
+    DBM --> DB
+    Routers -->|"Rows + Explanation"| Results
+```
+
+### Project Structure
+
+```text
+QueryTalk/
+├── backend/
+│   ├── app/
+│   │   ├── data/              # Demo SQLite database (demo.db) and seed_demo.py
+│   │   ├── models/schemas.py  # Pydantic request/response models
+│   │   ├── routers/           # database, health, query, settings endpoints
+│   │   ├── services/
+│   │   │   ├── db_manager.py      # Connection management & schema introspection
+│   │   │   ├── query_engine.py    # NL -> SQL -> validate -> execute pipeline
+│   │   │   ├── schema_mapper.py   # Schema-to-prompt formatting
+│   │   │   └── sql_validator.py   # Multi-layer read-only SQL validator
+│   │   ├── config.py          # Environment settings
+│   │   └── main.py            # FastAPI entry point
+│   ├── tests/
+│   │   └── test_sql_validator.py
+│   ├── Dockerfile
+│   └── requirements.txt
+├── frontend/
+│   ├── src/
+│   │   ├── api/client.js      # Backend API client
+│   │   └── components/        # ChatPanel, SQLEditor, ResultsTable, ResultsChart, Modals
+│   ├── Dockerfile
+│   ├── nginx.conf
+│   └── package.json
+├── desktop/README.md          # Optional Tauri v2 desktop packaging guide
+├── docker-compose.yml
+└── .env.example
+```
+
+---
+
+## Tech Stack
+
+| Layer | Technologies |
+| :--- | :--- |
+| **Backend** | Python 3.11+, FastAPI, Uvicorn, Pydantic Settings, SQLAlchemy, `sqlglot`, `httpx` |
+| **Frontend** | React 19, Vite 8, Tailwind CSS v4, CodeMirror (`@uiw/react-codemirror`), Recharts, Framer Motion, Axios |
+| **LLM & Packaging** | Ollama (default), OpenAI / Anthropic / Gemini (optional), Docker Compose, Nginx, Tauri v2 (optional) |
+| **Testing** | `pytest`, `pytest-asyncio` |
+
+---
+
+## Getting Started
+
+### Option A: Run Locally with Ollama
 
 **Prerequisites**: Python 3.11+, Node.js 18+, [Ollama](https://ollama.com/)
 
 ```bash
-# 1. Install and start Ollama, then pull the model
+# 1. Start Ollama and pull the default model
 ollama pull qwen2.5:7b
 
-# 2. Clone and set up the backend
-git clone https://github.com/your-username/QueryTalk.git
+# 2. Clone and configure environment
+git clone https://github.com/UmerCodes19/QueryTalk.git
 cd QueryTalk
-
 cp .env.example .env
+
+# 3. Start the backend (runs on http://localhost:8000)
 cd backend
 pip install -r requirements.txt
-python -m app.data.seed_demo      # Create the demo database
-uvicorn app.main:app --reload     # Starts on :8000
+python -m app.data.seed_demo
+uvicorn app.main:app --reload
 
-# 3. In a new terminal, set up the frontend
+# 4. In a new terminal, start the frontend (runs on http://localhost:5173)
 cd frontend
 npm install
-npm run dev                       # Starts on :5173
+npm run dev
 ```
 
-Open **http://localhost:5173** → Click **"Connect Database"** → **"Try Demo"** → Start asking questions!
+Open `http://localhost:5173`, click **Connect Database**, and select **Try Demo** to query the built-in sample database.
 
-### Option B: Docker Compose (One Command)
+### Option B: Docker Compose
 
 ```bash
 cp .env.example .env
 docker-compose up --build
 ```
 
-Open **http://localhost:3000**. Make sure Ollama is running on your host machine, or uncomment the Ollama service in `docker-compose.yml`.
+Open `http://localhost:3000`. Ensure Ollama is running on your host machine, or uncomment the `ollama` service in [docker-compose.yml](docker-compose.yml).
 
-### Option C: Use with Your Own API Key (Optional)
+### Option C: Optional Desktop Packaging
 
-1. Open the app and click the **status indicator** in the top-right
-2. Select your provider (OpenAI, Anthropic, or Gemini)
-3. Enter your API key and model name
-4. Click **"Test Connection"** → **"Save Settings"**
-
-Your key is stored only in the backend's memory — never hardcoded or transmitted elsewhere.
+See [desktop/README.md](desktop/README.md) for optional Tauri v2 desktop packaging instructions.
 
 ---
 
-## 🏗️ Architecture
+## Environment Variables
 
-```
-QueryTalk/
-├── backend/             # Python FastAPI
-│   ├── app/
-│   │   ├── services/
-│   │   │   ├── llm/     # Pluggable LLM adapters (Ollama, OpenAI, Anthropic, Gemini)
-│   │   │   ├── sql_validator.py   # Multi-layer SQL safety (sqlglot AST + regex)
-│   │   │   ├── db_manager.py      # Connection pool, schema introspection
-│   │   │   ├── query_engine.py    # NL → SQL → validate → execute pipeline
-│   │   │   └── schema_mapper.py   # Schema → LLM prompt context
-│   │   ├── routers/     # FastAPI endpoints
-│   │   ├── models/      # Pydantic schemas
-│   │   └── data/        # Demo database + seeder
-│   └── tests/           # Comprehensive test suite
-├── frontend/            # React + Vite + Tailwind
-│   └── src/
-│       ├── components/  # Chat, Schema, Results, SQL Editor, Modals
-│       └── api/         # Backend API client
-├── desktop/             # Tauri scaffold (optional)
-├── docker-compose.yml
-└── .env.example
-```
+See [.env.example](.env.example) for all configuration options:
 
-### Safety Stack (Defense in Depth)
-
-| Layer | What it does |
-|-------|-------------|
-| **User intent pre-check** | Detects write-intent in natural language before calling LLM |
-| **LLM system prompt** | Explicitly instructs model to only generate SELECT |
-| **sqlglot AST parsing** | Parses SQL into AST, rejects non-SELECT statement types |
-| **Keyword blacklist** | Secondary regex scan for INSERT/UPDATE/DELETE/DROP/etc. |
-| **Stacked statement detection** | Rejects multiple statements (`;` injection) |
-| **Comment stripping** | Removes SQL comments to prevent obfuscation |
-| **INTO OUTFILE check** | Blocks file-writing SELECT variants |
-| **Row limit + timeout** | Caps results at 1000 rows, 10s timeout |
-| **Read-only connection** | SQLite opened with `?mode=ro` where supported |
+| Variable | Default | Description |
+| :--- | :--- | :--- |
+| `LLM_PROVIDER` | `ollama` | Active provider: `ollama`, `openai`, `anthropic`, or `gemini` |
+| `OLLAMA_HOST` | `http://localhost:11434` | Ollama server URL |
+| `OLLAMA_MODEL` | `qwen2.5:7b` | Default Ollama model |
+| `OPENAI_API_KEY` | — | OpenAI API key (when `LLM_PROVIDER=openai`) |
+| `ANTHROPIC_API_KEY` | — | Anthropic API key (when `LLM_PROVIDER=anthropic`) |
+| `GEMINI_API_KEY` | — | Google Gemini API key (when `LLM_PROVIDER=gemini`) |
+| `QUERY_TIMEOUT_SECONDS` | `10` | Maximum query execution time |
+| `QUERY_ROW_LIMIT` | `1000` | Maximum rows returned per query |
 
 ---
 
-## 🧪 Running Tests
+## Testing
+
+Run the SQL validator test suite from `backend/`:
 
 ```bash
 cd backend
-pip install -r requirements.txt
 pytest tests/ -v
 ```
-
-The SQL validator test suite (`test_sql_validator.py`) has 50+ test cases covering:
-- ✅ Valid SELECT queries (joins, CTEs, window functions, unions)
-- ❌ Direct write statements (INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE)
-- ❌ Stacked statements / SQL injection patterns
-- ❌ Comment-based obfuscation
-- ❌ INTO OUTFILE/DUMPFILE
-- 🔬 Edge cases (empty input, keywords as identifiers, very long queries)
-
----
-
-## 🌐 Deploy Your Own
-
-### Backend (Render, Railway, etc.)
-
-1. Push your repo to GitHub
-2. Create a new Web Service pointing to the `/backend` directory
-3. Build command: `pip install -r requirements.txt && python -m app.data.seed_demo`
-4. Start command: `uvicorn app.main:app --host 0.0.0.0 --port $PORT`
-5. Set environment variables from `.env.example` (use a cloud LLM provider for deployed instances)
-
-### Frontend (Vercel, Netlify, etc.)
-
-1. Root directory: `frontend`
-2. Build command: `npm run build`
-3. Output directory: `dist`
-4. Set the `VITE_API_URL` environment variable to your backend URL (or configure the proxy)
-
----
-
-## 📝 Environment Variables
-
-See [`.env.example`](.env.example) for all configuration options:
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `LLM_PROVIDER` | `ollama` | Active LLM: `ollama`, `openai`, `anthropic`, `gemini` |
-| `OLLAMA_HOST` | `http://localhost:11434` | Ollama server URL |
-| `OLLAMA_MODEL` | `qwen2.5:7b` | Model to use with Ollama |
-| `OPENAI_API_KEY` | — | Your OpenAI key (if using OpenAI) |
-| `ANTHROPIC_API_KEY` | — | Your Anthropic key (if using Anthropic) |
-| `GEMINI_API_KEY` | — | Your Gemini key (if using Gemini) |
-| `QUERY_TIMEOUT_SECONDS` | `10` | Max query execution time |
-| `QUERY_ROW_LIMIT` | `1000` | Max rows returned per query |
-
----
-
-## 📜 License
-
-MIT
