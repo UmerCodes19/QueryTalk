@@ -1,7 +1,7 @@
 <div align="center">
-  <h1>🗣️ QueryTalk — Local-First SQL Agent</h1>
+  <h1>QueryTalk</h1>
 
-  **Ask your database anything in plain English — a privacy-friendly SQL agent that generates, explains, and executes read-only queries using Ollama or cloud LLMs.**
+  **Ask your database anything in plain English — a local-first, read-only SQL agent powered by Ollama, FastAPI, and `sqlglot`.**
 
   ![FastAPI](https://img.shields.io/badge/FastAPI-Backend-059669?style=for-the-badge&logo=fastapi&logoColor=white)
   ![React](https://img.shields.io/badge/React-19-1D4ED8?style=for-the-badge&logo=react&logoColor=white)
@@ -9,32 +9,28 @@
   ![Docker](https://img.shields.io/badge/Docker-Compose-2563EB?style=for-the-badge&logo=docker&logoColor=white)
 
   <p>
-    <a href="#-what-is-querytalk">Overview</a> &bull;
-    <a href="#-core-pillars--features">Features</a> &bull;
-    <a href="#%EF%B8%8F-architecture--tech-stack">Architecture</a> &bull;
-    <a href="#-getting-started">Getting Started</a> &bull;
-    <a href="#-testing">Testing</a>
+    <a href="#how-it-works">How It Works</a> &bull;
+    <a href="#read-only-guardrails">Guardrails</a> &bull;
+    <a href="#system-flow--stack">Architecture</a> &bull;
+    <a href="#quick-start">Quick Start</a> &bull;
+    <a href="#configuration--tests">Config &amp; Tests</a>
   </p>
 </div>
 
 ---
 
-## 📖 What is QueryTalk?
+## How It Works
 
-**QueryTalk** translates plain-English questions into validated `SELECT` queries, explains the AI's reasoning before running anything, lets you edit the generated SQL in a CodeMirror editor, and renders results as sortable tables and Recharts visualizations.
+QueryTalk turns natural-language questions into validated `SELECT` queries, explains the reasoning before running anything, lets you edit the SQL inside a CodeMirror editor, and renders results as sortable tables and Recharts visualizations.
 
-When using the default **Ollama** mode, your schema and queries stay completely on your machine.
+- **Local by Default:** Runs against **Ollama** (`qwen2.5:7b`) so schemas and queries stay on your machine; OpenAI, Anthropic, and Gemini are optional.
+- **Multi-Database:** Connects to SQLite (with a one-click built-in demo DB), PostgreSQL, and MySQL.
+- **Inspect Before Running:** Review and modify generated SQL in `@uiw/react-codemirror` before execution.
 
 ---
 
-## ✨ Core Pillars & Features
+## Read-Only Guardrails
 
-### 1. Natural Language to Explained SQL
-- **Schema-Aware Generation:** `schema_mapper.py` formats your database schema into prompt context for accurate SQL generation.
-- **Explain Before Executing:** Shows the model's reasoning alongside the query before execution.
-- **Editable SQL:** Review and tweak generated SQL directly in `@uiw/react-codemirror` before running.
-
-### 2. Defense-in-Depth Read-Only Safety
 Every query passes through multiple validation layers before reaching your database:
 
 | Layer | Protection |
@@ -47,18 +43,9 @@ Every query passes through multiple validation layers before reaching your datab
 | **Comment Stripping & `OUTFILE`** | Strips SQL comments and blocks file-writing `SELECT` variants |
 | **Row Limit, Timeout & RO Mode** | Caps results at `1000` rows, `10s` timeout, and opens SQLite with `?mode=ro` |
 
-### 3. Interactive Tables, Charts & Demo DB
-- **Table + Chart Results:** Sortable data tables paired with auto-generated bar and line charts (`recharts`).
-- **One-Click Demo:** Includes a built-in sample SQLite database (`app/data/seed_demo.py`) so you can try it immediately.
-- **Multi-Database:** Supports SQLite, PostgreSQL, and MySQL.
-
-### 4. Local-First with Optional Cloud Providers
-- **Local Default:** Uses **Ollama** (`qwen2.5:7b` by default) with zero API keys required.
-- **Cloud Optional:** Supports OpenAI, Anthropic, and Google Gemini via `.env` or the in-app settings modal.
-
 ---
 
-## 🏗️ Architecture & Tech Stack
+## System Flow & Stack
 
 ```mermaid
 flowchart LR
@@ -90,91 +77,49 @@ flowchart LR
     Routers -->|"Rows + Explanation"| Results
 ```
 
-### Tech Stack
 - **Backend:** Python 3.11+, FastAPI, Uvicorn, Pydantic Settings, SQLAlchemy, `sqlglot`, `httpx`
-- **Frontend:** React 19, Vite 8, Tailwind CSS v4, CodeMirror (`@uiw/react-codemirror`), Recharts, Framer Motion, Axios
-- **LLM & Packaging:** Ollama (default), OpenAI / Anthropic / Gemini (optional), Docker Compose, Nginx, Tauri v2 (optional)
-- **Testing:** `pytest`, `pytest-asyncio`
-
-### Project Structure
-```text
-QueryTalk/
-├── backend/
-│   ├── app/
-│   │   ├── data/              # Demo SQLite database (demo.db) and seed_demo.py
-│   │   ├── models/schemas.py  # Pydantic request/response models
-│   │   ├── routers/           # database, health, query, settings endpoints
-│   │   ├── services/          # db_manager, query_engine, schema_mapper, sql_validator
-│   │   ├── config.py          # Environment settings
-│   │   └── main.py            # FastAPI entry point
-│   ├── tests/test_sql_validator.py
-│   ├── Dockerfile
-│   └── requirements.txt
-├── frontend/                  # React 19 + Vite 8 + Tailwind CSS v4
-├── desktop/README.md          # Optional Tauri v2 desktop packaging guide
-├── docker-compose.yml
-└── .env.example
-```
+- **Frontend:** React 19, Vite 8, Tailwind CSS v4, `@uiw/react-codemirror`, Recharts, Framer Motion, Axios
+- **Packaging & Tests:** Docker Compose, Nginx, optional Tauri v2 ([desktop/README.md](desktop/README.md)), `pytest`
 
 ---
 
-## 🚀 Getting Started
+## Quick Start
 
-### Option A: Run Locally with Ollama
+### Local with Ollama
 **Prerequisites:** Python 3.11+, Node.js 18+, [Ollama](https://ollama.com/)
 
 ```bash
-# 1. Pull the default model
 ollama pull qwen2.5:7b
 
-# 2. Clone and configure environment
 git clone https://github.com/UmerCodes19/QueryTalk.git
 cd QueryTalk
 cp .env.example .env
 
-# 3. Start the backend (http://localhost:8000)
+# Backend (http://localhost:8000)
 cd backend
 pip install -r requirements.txt
 python -m app.data.seed_demo
 uvicorn app.main:app --reload
 
-# 4. In a new terminal, start the frontend (http://localhost:5173)
+# Frontend (in a new terminal, http://localhost:5173)
 cd frontend
 npm install
 npm run dev
 ```
-Open `http://localhost:5173`, click **Connect Database**, and choose **Try Demo**.
+Open `http://localhost:5173`, click **Connect Database**, and select **Try Demo**.
 
-### Option B: Docker Compose
+### Docker Compose
 ```bash
 cp .env.example .env
 docker-compose up --build
 ```
-Open `http://localhost:3000`. Make sure Ollama is running on your host or uncomment the `ollama` service in [docker-compose.yml](docker-compose.yml).
-
-### Option C: Optional Desktop Packaging
-See [desktop/README.md](desktop/README.md) for optional Tauri v2 packaging instructions.
+Open `http://localhost:3000`. Ensure Ollama is running on your host or uncomment the `ollama` service in [docker-compose.yml](docker-compose.yml).
 
 ---
 
-## 📝 Environment Variables
+## Configuration & Tests
 
-See [.env.example](.env.example) for all configuration options:
-
-| Variable | Default | Description |
-| :--- | :--- | :--- |
-| `LLM_PROVIDER` | `ollama` | Active provider: `ollama`, `openai`, `anthropic`, or `gemini` |
-| `OLLAMA_HOST` | `http://localhost:11434` | Ollama server URL |
-| `OLLAMA_MODEL` | `qwen2.5:7b` | Default Ollama model |
-| `OPENAI_API_KEY` | — | OpenAI API key (when `LLM_PROVIDER=openai`) |
-| `ANTHROPIC_API_KEY` | — | Anthropic API key (when `LLM_PROVIDER=anthropic`) |
-| `GEMINI_API_KEY` | — | Google Gemini API key (when `LLM_PROVIDER=gemini`) |
-| `QUERY_TIMEOUT_SECONDS` | `10` | Maximum query execution time |
-| `QUERY_ROW_LIMIT` | `1000` | Maximum rows returned per query |
-
----
-
-## 🧪 Testing
+See [.env.example](.env.example) for all settings (`LLM_PROVIDER`, `OLLAMA_HOST`, `OLLAMA_MODEL`, `OPENAI_API_KEY`, `ANTHROPIC_API_KEY`, `GEMINI_API_KEY`, `QUERY_TIMEOUT_SECONDS`, `QUERY_ROW_LIMIT`).
 
 ```bash
 cd backend
